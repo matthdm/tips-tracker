@@ -1,15 +1,14 @@
 # TIPS Tracker for GWToolbox++
 
-The TIPS live tracker as a **GWToolbox++ plugin**. It does what the tracker module in this repo's timer does
-(see `../TIPS_TRACKER.md`): tells the [TIPS run board](https://tips-run.com) which map you are in and, only if you
-switch it on, where inside it. It uses Toolbox's plugin interface and GWCA; there is no launcher and nothing is
-injected. The timer is not part of it.
+The TIPS live tracker as a **GWToolbox++ plugin**. It tells the [TIPS run board](https://tips-run.com) which map you
+are in and, only if you switch it on, where inside it and which character you are playing. It uses Toolbox's plugin
+interface and GWCA; there is no launcher and nothing is injected.
 
 ## Install
 
 Requires **GWToolbox++ 8.34** (see "Build and test" below for why the version matters).
 
-1. Download `TipsTracker.dll`.
+1. Download `TipsTracker.dll` from the link on the [tracker guide](https://tips-run.com/tracker.html).
 2. Copy it into the `plugins` folder inside your Toolbox data folder. By default that is
    `%USERPROFILE%\Documents\GWToolboxpp\<a folder named after your computer>\plugins\`: open
    `Documents\GWToolboxpp`, go into the folder that contains `GWToolbox.ini`, and use (or create) `plugins` there.
@@ -55,25 +54,27 @@ Settings (token, share, show character, mode) are saved by Toolbox in `plugins\T
 
 Only between Start and End, over HTTPS to `https://tips-run.com`: the map ID, whether it is a town or explorable, a
 random session ID and, if sharing, x/y inside the map (plus a once-a-second trail while sharing). The name of the
-character you are playing only if you switch that on; it is not read otherwise. Never an account, party or chat. The
-protocol is `docs/tracker-protocol.md` in the tips-run repo.
+character you are playing only if you switch that on; it is not read otherwise. Never an account, party or chat.
 
 ## Build and test
 
 Needs Visual Studio 2026 (v18) with the C++ desktop workload, git, and the pinned Toolbox source: a clone of
-`gwdevhub/GWToolboxpp` at the release in `TOOLBOX_VERSION` (8.34), by default in `../reference_material/GWToolboxpp`
+`gwdevhub/GWToolboxpp` at the commit in `TOOLBOX_VERSION` (8.34), by default in `external/GWToolboxpp`
 (`-ToolboxDir` overrides it). The first run configures Toolbox's whole tree and fetches its vcpkg dependencies, which
 takes a while.
 
 ```powershell
+git clone https://github.com/gwdevhub/GWToolboxpp external/GWToolboxpp
+git -C external/GWToolboxpp checkout (Get-Content TOOLBOX_VERSION)[1]
 .\build.ps1 -Target tips_tests -Run                 # the unit tests (no game needed)
 .\build.ps1 -Target TipsTracker -Dist               # builds dist\TipsTracker.dll
 .\build.ps1 -Target TipsTracker -Dist -ApiBase https://example.net   # another host
 ```
 
 How it builds: the plugin must be built inside Toolbox's CMake tree (it shares Toolbox's headers and settings types).
-`build.ps1` makes a directory junction `<toolbox>/plugins/TipsTracker -> toolbox-plugin/plugin` and passes
-`cmake/tips.cmake` to Toolbox's CMake, which adds our two targets at the end. No Toolbox file is edited.
+`build.ps1` makes a directory junction `<toolbox>/plugins/TipsTracker -> plugin` (and stops if one there points
+somewhere else) and passes `cmake/tips.cmake` to Toolbox's CMake, which adds our two targets at the end. No Toolbox
+file is edited.
 
 **The DLL shares C++ types with Toolbox, so it must be built from the source of the Toolbox release it will run on.**
 When Toolbox updates, update the clone and `TOOLBOX_VERSION`, rebuild, and re-test.
@@ -92,4 +93,9 @@ $env:TIPS_E2E_TOKEN = "tips_trk_dev-token-for-local-testing-only"
 - `core/tips/`: the game-free tracker (types, JSON, protocol `Engine`, threaded `Uplink`, `ZoneWatcher`). Unit-tested
   with a fake transport.
 - `plugin/`: `TipsTrackerPlugin` (Toolbox glue and panel) and `RestClientTransport` (Toolbox's own `HttpRequest`).
-- `tests/`: the tests. `docs/superpowers/specs/2026-11-16-toolbox-plugin-design.md` is the design.
+- `tests/`: the tests.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE). The built DLL also contains other projects' code; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

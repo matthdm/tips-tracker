@@ -11,8 +11,8 @@
 #include "tips/uplink.h"
 #include "tips/zone_watcher.h"
 
-/// The TIPS tracker as a Toolbox plugin. It does what the tracker module of this repo's timer does (see
-/// TIPS_TRACKER.md): tells the TIPS run board which map the runner is in and, only if they switch it on, where.
+/// The TIPS tracker as a Toolbox plugin: tells the TIPS run board which map the runner is in and, only if they
+/// switch it on, where, and which character they are playing.
 /// It uses only the plugin interface and GWCA's public API: no hooks, no window procedure, no chat commands of its own.
 class TipsTrackerPlugin : public ToolboxUIPlugin {
 public:

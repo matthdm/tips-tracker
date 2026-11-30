@@ -18,9 +18,8 @@ param(
 # Native tools (git, cmake) write progress to stderr; check exit codes instead of treating that as an error.
 $ErrorActionPreference = 'Continue'
 $root = $PSScriptRoot
-$repo = Split-Path $root -Parent
-if (-not $ToolboxDir) { $ToolboxDir = Join-Path $repo 'reference_material\GWToolboxpp' }
-if (-not (Test-Path $ToolboxDir)) { throw "Toolbox source not found at $ToolboxDir (see toolbox-plugin/README.md)" }
+if (-not $ToolboxDir) { $ToolboxDir = Join-Path $root 'external\GWToolboxpp' }
+if (-not (Test-Path $ToolboxDir)) { throw "Toolbox source not found at $ToolboxDir (see README.md)" }
 
 # 1. The Toolbox checkout must be the pinned release.
 $pin = Get-Content (Join-Path $root 'TOOLBOX_VERSION')
@@ -50,8 +49,13 @@ $env:VCPKG_ROOT = $vcpkg
 
 # 4. The junction that lets Toolbox's add_tb_plugin() find our sources.
 $junction = Join-Path $ToolboxDir 'plugins\TipsTracker'
+$sources = Join-Path $root 'plugin'
 if (-not (Test-Path $junction)) {
-    New-Item -ItemType Junction -Path $junction -Target (Join-Path $root 'plugin') | Out-Null
+    New-Item -ItemType Junction -Path $junction -Target $sources | Out-Null
+}
+$linked = [string](Get-Item $junction).Target # not $target: that is this script's -Target
+if ($linked -ne $sources) {
+    throw "$junction points at '$linked', not at $sources. Delete that junction and build again."
 }
 
 # 5. Configure (once) and build.

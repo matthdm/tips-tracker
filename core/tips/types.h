@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-// Game-free types for the TIPS tracker. Ported from src/uplink.rs and src/position.rs.
+// Game-free types for the TIPS tracker.
 namespace tips {
 
 using Ms = std::chrono::milliseconds;

@@ -1,0 +1,10 @@
+/build/
+/dist/
+/.tools/
+# the pinned GWToolbox++ source the plugin builds against (see README.md)
+/external/
+# AI assistant workspace files: never tracked
+.claude/
+.superpowers/
+CLAUDE.md
+docs/superpowers/

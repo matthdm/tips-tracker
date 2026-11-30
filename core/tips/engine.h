@@ -24,8 +24,8 @@ struct Shared {
 enum class Cmd { Refresh, Start, End, Zone, StartGeneral, EndGeneral };
 
 /// The tracker protocol (docs/tracker-protocol.md): start/zone/heartbeat/end for a run, and the presence
-/// endpoints for general tracking. A port of `Worker` in src/uplink.rs. It owns no threads: the Uplink calls
-/// handle() for each command and tick() regularly, from one worker thread only.
+/// endpoints for general tracking. It owns no threads: the Uplink calls handle() for each command and tick()
+/// regularly, from one worker thread only.
 class Engine {
 public:
     Engine(Shared& shared, Transport& transport, Timing timing, std::function<Tp()> now, std::function<void(Ms)> sleep, std::string session);

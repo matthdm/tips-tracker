@@ -2,7 +2,7 @@
 # Our targets are created at the end of Toolbox's top-level directory, once its own
 # dependencies and the add_tb_plugin() macro exist. No Toolbox file is edited.
 if(NOT TIPS_ROOT)
-    message(FATAL_ERROR "TIPS_ROOT is not set (use toolbox-plugin/build.ps1)")
+    message(FATAL_ERROR "TIPS_ROOT is not set (use build.ps1)")
 endif()
 if(NOT TIPS_API_BASE)
     set(TIPS_API_BASE "https://tips-run.com")

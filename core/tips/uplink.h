@@ -15,7 +15,7 @@
 namespace tips {
 
 /// The game-facing side of the tracker. Every method is cheap and non-blocking (a mutex and a bounded queue); the
-/// network happens on a background thread running the Engine. A port of `Uplink` in src/uplink.rs.
+/// network happens on a background thread running the Engine.
 class Uplink {
 public:
     /// `session` is the random per-load client_session; empty means generate one (32 hex characters).
