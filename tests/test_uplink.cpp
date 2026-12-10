@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -384,4 +385,29 @@ TEST(the_character_is_kept_only_while_the_runner_shows_it)
     CHECK(up.latest().character == "Konka Terra");
     up.update_config([](Config& c) { c.share_name = false; });
     CHECK(up.latest().character.empty());
+}
+
+namespace {
+/// A transport that fails the way a bug would: by throwing.
+class ThrowingTransport : public Transport {
+public:
+    Response get(std::string_view, std::string_view) override { throw std::runtime_error("boom"); }
+    Response post(std::string_view, std::string_view, std::string_view) override { throw std::runtime_error("boom"); }
+    void abort() override {}
+};
+} // namespace
+
+// An exception that leaves a thread ends the whole process: in the game, a crash.
+TEST(an_exception_on_the_worker_stops_the_tracker_and_not_the_process)
+{
+    Config c;
+    c.token = "tips_trk_abc";
+    Uplink up(std::make_unique<ThrowingTransport>(), c);
+    up.refresh();
+    const auto deadline = std::chrono::steady_clock::now() + 3s;
+    while (!up.stopped() && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(5ms);
+    CHECK(up.stopped());
+    CHECK(up.status().message.find("internal error") != std::string::npos);
+    CHECK(!up.status().busy);
+    up.refresh(); // dropped, and nothing waits on it
 }

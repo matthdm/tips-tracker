@@ -1,9 +1,10 @@
 <#
 .SYNOPSIS
-  Builds and tests the TIPS Tracker Toolbox plugin inside Toolbox's own CMake tree.
+  Builds and tests the TIPS Tracker Toolbox plugin. A wrapper around CMake that finds Visual Studio's copy of it.
 .EXAMPLE
   .\build.ps1 -Target tips_tests -Run
   .\build.ps1 -Target TipsTracker -Dist -ApiBase https://example.net
+  .\build.ps1 -Target TipsTracker -ToolboxDir external\GWToolboxpp   # a checkout you already have
 #>
 [CmdletBinding()]
 param(
@@ -12,80 +13,48 @@ param(
     [switch]$Dist,
     [string]$Config = 'RelWithDebInfo',
     [string]$ApiBase = 'https://tips-run.com',
-    [string]$ToolboxDir = '',
-    [switch]$Reconfigure
+    [string]$ToolboxDir = ''
 )
 # Native tools (git, cmake) write progress to stderr; check exit codes instead of treating that as an error.
 $ErrorActionPreference = 'Continue'
 $root = $PSScriptRoot
-if (-not $ToolboxDir) { $ToolboxDir = Join-Path $root 'external\GWToolboxpp' }
-if (-not (Test-Path $ToolboxDir)) { throw "Toolbox source not found at $ToolboxDir (see README.md)" }
+$buildDir = Join-Path $root 'build\vs' # binaryDir in CMakePresets.json
 
-# 1. The Toolbox checkout must be the pinned release.
-$pin = Get-Content (Join-Path $root 'TOOLBOX_VERSION')
-$head = (git -C $ToolboxDir rev-parse --short=9 HEAD | Out-String).Trim()
-if (-not $head.StartsWith($pin[1].Trim())) {
-    throw "Toolbox at $ToolboxDir is $head but the plugin is pinned to $($pin[0]) ($($pin[1])). Check out the pinned release."
-}
-
-# 2. Visual Studio's CMake (the VS 2026 generator, as Toolbox's own preset uses).
+# 1. Visual Studio's CMake (the VS 2026 generator, as Toolbox's own preset uses).
 $vs = @('Community', 'Professional', 'Enterprise') |
     ForEach-Object { "C:\Program Files\Microsoft Visual Studio\18\$_" } |
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $vs) { throw 'Visual Studio 18 (2026) with the C++ desktop workload is required (Toolbox 8.34 builds with it).' }
-$cmake = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+$cmakeBin = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
+$cmake = Join-Path $cmakeBin 'cmake.exe'
 
-# 3. vcpkg (the tool only; Toolbox's vcpkg-configuration.json pins the package baseline).
-$vcpkg = Join-Path $root '.tools\vcpkg'
-if (-not (Test-Path (Join-Path $vcpkg 'vcpkg.exe'))) {
-    if (-not (Test-Path (Join-Path $vcpkg 'bootstrap-vcpkg.bat'))) {
-        git clone --depth 1 https://github.com/microsoft/vcpkg $vcpkg
-        if ($LASTEXITCODE -ne 0) { throw 'git clone vcpkg failed' }
+# 2. By default CMake downloads the pinned Toolbox source. A checkout of your own must be at the same commit.
+$toolbox = ''
+if ($ToolboxDir) {
+    if (-not (Test-Path $ToolboxDir)) { throw "Toolbox source not found at $ToolboxDir" }
+    $toolbox = (Resolve-Path $ToolboxDir).Path
+    $pin = Get-Content (Join-Path $root 'TOOLBOX_VERSION')
+    $head = (git -C $toolbox rev-parse HEAD | Out-String).Trim()
+    if ($head -ne $pin[1].Trim()) {
+        throw "Toolbox at $toolbox is $head but the plugin is pinned to $($pin[0]) ($($pin[1])). Check out the pinned commit."
     }
-    & (Join-Path $vcpkg 'bootstrap-vcpkg.bat') -disableMetrics
-    if ($LASTEXITCODE -ne 0) { throw 'bootstrap vcpkg failed' }
-}
-$env:VCPKG_ROOT = $vcpkg
-
-# 4. The junction that lets Toolbox's add_tb_plugin() find our sources.
-$junction = Join-Path $ToolboxDir 'plugins\TipsTracker'
-$sources = Join-Path $root 'plugin'
-if (-not (Test-Path $junction)) {
-    New-Item -ItemType Junction -Path $junction -Target $sources | Out-Null
-}
-$linked = [string](Get-Item $junction).Target # not $target: that is this script's -Target
-if ($linked -ne $sources) {
-    throw "$junction points at '$linked', not at $sources. Delete that junction and build again."
+    $toolbox = $toolbox.Replace('\', '/') # CMake wants forward slashes
 }
 
-# 5. Configure (once) and build.
-$buildDir = Join-Path $root 'build'
-$cmRoot = $root.Replace('\', '/')   # CMake wants forward slashes
-# Configure every time: it takes seconds, and it is what picks up newly added source files.
-if ($true) {
-    & $cmake -S $ToolboxDir -B $buildDir -G 'Visual Studio 18 2026' -A Win32 `
-        "-DCMAKE_TOOLCHAIN_FILE=$vcpkg\scripts\buildsystems\vcpkg.cmake" `
-        "-DVCPKG_OVERLAY_TRIPLETS=$ToolboxDir\vcpkg-overlays\triplets" `
-        '-DVCPKG_TARGET_TRIPLET=x86-windows-mixed' `
-        '-DGWTOOLBOX_BUILD_EXAMPLE_PLUGIN=OFF' `
-        "-DCMAKE_PROJECT_gwtoolbox_INCLUDE=$cmRoot/cmake/tips.cmake" `
-        "-DTIPS_ROOT=$cmRoot" "-DTIPS_API_BASE=$ApiBase"
-    if ($LASTEXITCODE -ne 0) { throw 'configure failed' }
-}
+# 3. Configure every time: it takes seconds, and it is what picks up newly added source files.
+& $cmake -S $root --preset default "-DTIPS_API_BASE=$ApiBase" "-DFETCHCONTENT_SOURCE_DIR_TOOLBOX=$toolbox"
+if ($LASTEXITCODE -ne 0) { throw 'configure failed' }
 & $cmake --build $buildDir --config $Config --target $Target -- /m /nologo /v:m
 if ($LASTEXITCODE -ne 0) { throw "build of $Target failed" }
 
-# 6. Run the tests / collect the DLL.
-$bin = Join-Path $ToolboxDir 'bin'
+# 4. Run the tests / collect the DLL.
 if ($Run -and $Target -eq 'tips_tests') {
-    $exe = Get-ChildItem $bin -Recurse -Filter tips_tests.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    & $exe.FullName
+    & (Join-Path $cmakeBin 'ctest.exe') --test-dir $buildDir -C $Config -V
     if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
 }
 if ($Dist -and $Target -eq 'TipsTracker') {
-    $dll = Get-ChildItem $bin -Recurse -Filter TipsTracker.dll | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $out = Join-Path $root 'dist'
     New-Item -ItemType Directory -Force $out | Out-Null
-    Copy-Item $dll.FullName $out -Force
+    Copy-Item (Join-Path $buildDir "bin\$Config\TipsTracker.dll") $out -Force
     Write-Host "dist: $out\TipsTracker.dll"
 }

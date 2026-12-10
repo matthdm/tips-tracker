@@ -67,7 +67,8 @@ public:
 
 private:
     void send(Cmd cmd);
-    void run();
+    void run();  // the worker thread: work(), with nothing allowed to escape
+    void work();
     bool wait_stopped(Ms limit) const;
     bool sharing_locked() const;
 

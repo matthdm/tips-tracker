@@ -1,0 +1,79 @@
+# Builds the plugin and runs its tests on every push and pull request, so nobody needs Visual Studio to get a DLL:
+# each run keeps TipsTracker.dll as a download for 30 days. Pushing a tag (alpha-4, beta-1, v1.0 ...) also opens a
+# DRAFT release with the DLL, its SHA-256 and the licence files attached; a person reviews and publishes it.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['alpha-*', 'beta-*', 'v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The image Toolbox's own builds use: Visual Studio 2026, which the CMake preset asks for.
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Toolbox source and the other downloads CMake makes; they change only with the pin or the build file.
+      - uses: actions/cache@v4
+        with:
+          path: build/vs/_deps
+          key: deps-${{ hashFiles('TOOLBOX_VERSION', 'CMakeLists.txt') }}
+
+      - name: Configure
+        run: cmake --preset default
+
+      - name: Build
+        run: cmake --build --preset release --target tips_tests TipsTracker -- /m /nologo /v:m
+
+      - name: Test
+        run: ctest --preset release
+
+      - name: Collect the files a release carries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/vs/bin/RelWithDebInfo/TipsTracker.dll, LICENSE, THIRD_PARTY_NOTICES.md dist/
+          $dll = Get-Item dist/TipsTracker.dll
+          $hash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()
+          $pin = (Get-Content TOOLBOX_VERSION)[0]
+          "$hash  TipsTracker.dll" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          "TipsTracker.dll: $($dll.Length) bytes, SHA-256 $hash, built for GWToolbox++ $pin" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TipsTracker
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the draft release; nothing else in this workflow can write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TipsTracker
+          path: dist
+      - name: Open a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/TipsTracker.dll dist/SHA256SUMS.txt dist/LICENSE dist/THIRD_PARTY_NOTICES.md \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" \
+            --notes "Built by GitHub Actions from this tag. $(cat dist/SHA256SUMS.txt)"

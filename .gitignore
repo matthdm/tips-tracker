@@ -1,7 +1,7 @@
 /build/
 /dist/
 /.tools/
-# the pinned GWToolbox++ source the plugin builds against (see README.md)
+# an optional GWToolbox++ checkout of your own (see README.md)
 /external/
 # AI assistant workspace files: never tracked
 .claude/

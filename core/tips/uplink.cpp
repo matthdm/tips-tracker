@@ -93,6 +93,27 @@ void Uplink::send(const Cmd cmd)
 
 void Uplink::run()
 {
+    // Nothing may leave this function by exception: one that leaves a thread ends the whole process, which in the
+    // game is a crash. The tracker stops instead, and says so in the panel.
+    try {
+        work();
+    }
+    catch (...) {
+        {
+            std::lock_guard l(queue_m_);
+            stop_ = true; // further commands are dropped
+        }
+        std::lock_guard g(shared_.m);
+        shared_.status.busy = false;
+        shared_.status.active_run.reset();
+        shared_.status.active_general = false;
+        shared_.status.message = "The tracker stopped after an internal error. Unload it and load it again in Toolbox's plugin settings.";
+    }
+    stopped_ = true;
+}
+
+void Uplink::work()
+{
     for (;;) {
         std::optional<Cmd> cmd;
         {
@@ -123,7 +144,6 @@ void Uplink::run()
         std::lock_guard g(shared_.m);
         shared_.status.busy = false;
     }
-    stopped_ = true;
 }
 
 Config Uplink::config() const

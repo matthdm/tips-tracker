@@ -35,6 +35,15 @@ private:
     void sample_character(); // only reads the name while the runner shows it
     std::optional<tips::Bounds> read_bounds() const;
     void draw_panel();
+    void update(float delta_seconds);
+    void load_settings(const wchar_t* folder);
+    void save_settings(const wchar_t* folder);
+    /// Runs `body` unless something has already gone wrong; an exception from it switches the plugin off instead of
+    /// travelling into Toolbox and the game.
+    template <typename Body>
+    void guarded(Body&& body);
+
+    bool broken_ = false; // an internal error happened: nothing more is read from the game or sent
 
     std::unique_ptr<tips::Uplink> uplink_;
     tips::ZoneWatcher zone_;

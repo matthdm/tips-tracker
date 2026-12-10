@@ -1,0 +1,32 @@
+# Once a week: is the Toolbox release the plugin is built for still the latest? The plugin stops loading when Toolbox
+# moves on, so this opens one issue naming the new release. See "Moving to a new Toolbox release" in README.md.
+name: Toolbox watch
+
+on:
+  schedule:
+    - cron: '17 9 * * 1' # Mondays, 09:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the pin with Toolbox's latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pinned="$(head -n 1 TOOLBOX_VERSION | tr -d '\r')"
+          latest="$(gh api repos/gwdevhub/GWToolboxpp/releases/latest --jq .tag_name)"
+          echo "pinned: $pinned, latest: $latest" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -n "$latest" ] || { echo "could not read Toolbox's latest release"; exit 1; }
+          [ "$pinned" = "$latest" ] && exit 0
+          title="Toolbox $latest is out: rebuild the tracker"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq length)"
+          [ "$existing" = "0" ] || exit 0
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+            --body "The plugin is built for \`$pinned\`; Toolbox's latest release is \`$latest\`. Runners who update Toolbox will see \"Failed to load plugin\" until a new build is published. Steps: README.md, \"Moving to a new Toolbox release\"."

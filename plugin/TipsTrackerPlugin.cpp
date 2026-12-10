@@ -12,6 +12,9 @@
 #include <imgui.h>
 
 #include "RestClientTransport.h"
+#include "InertPlugin.h"
+#include "ToolboxVersion.h"
+#include "tips/compat.h"
 
 namespace {
 
@@ -37,8 +40,33 @@ constexpr ImVec4 kAmber{1.f, 0.75f, 0.2f, 1.f};
 
 DLLAPI ToolboxPlugin* ToolboxPluginInstance()
 {
+    // Toolbox loads any plugin DLL without checking what it was built for. On another Toolbox release this one
+    // would share the wrong C++ types with it, so Toolbox gets a plugin that does nothing and says why in its name.
+    try {
+        const auto running = tips::running_toolbox_version();
+        if (tips::toolbox_compat(TIPS_TOOLBOX_VERSION, running) == tips::Compat::Mismatch) {
+            static tips::InertPlugin inert(tips::mismatch_name("TIPS Tracker", TIPS_TOOLBOX_VERSION, running));
+            return &inert;
+        }
+    }
+    catch (...) {
+        // the check itself failed: carry on as before it existed
+    }
     static TipsTrackerPlugin instance;
     return &instance;
+}
+
+template <typename Body>
+void TipsTrackerPlugin::guarded(Body&& body)
+{
+    if (broken_) return;
+    try {
+        body();
+    }
+    catch (...) {
+        broken_ = true;
+        if (uplink_) uplink_->signal_stop(); // a tidy end of whatever was being tracked; returns at once
+    }
 }
 
 // ---------- lifecycle ----------
@@ -57,7 +85,14 @@ void TipsTrackerPlugin::SignalTerminate()
     // Must be finished when this returns: when the game closes, Toolbox asks CanTerminate() once, straight after
     // this, and then terminates its plugin module whatever we answer (it asserts that no plugin is still loaded,
     // which crashed Toolbox with "YOU ARE USING PLUGINS"). Sends one tidy end if tracking; bounded to ~3.5 s.
-    if (uplink_) uplink_->stop_and_wait(std::chrono::milliseconds(1500), std::chrono::milliseconds(2000));
+    if (uplink_ && !uplink_->stop_and_wait(std::chrono::milliseconds(1500), std::chrono::milliseconds(2000))) {
+        // The worker is still inside a request that would not be cancelled. Toolbox is about to unload this DLL
+        // whatever we answer, and a thread running unloaded code is a crash. So the DLL is pinned in memory and the
+        // worker left to finish by itself; both are gone when the game closes.
+        HMODULE pinned = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&ToolboxPluginInstance), &pinned);
+        (void)uplink_.release();
+    }
 }
 
 bool TipsTrackerPlugin::CanTerminate()
@@ -72,6 +107,11 @@ void TipsTrackerPlugin::Terminate()
 }
 
 void TipsTrackerPlugin::LoadSettings(const wchar_t* folder)
+{
+    guarded([&] { load_settings(folder); });
+}
+
+void TipsTrackerPlugin::load_settings(const wchar_t* folder)
 {
     ToolboxUIPlugin::LoadSettings(folder);
     settings_folder_ = folder;
@@ -95,6 +135,11 @@ void TipsTrackerPlugin::LoadSettings(const wchar_t* folder)
 }
 
 void TipsTrackerPlugin::SaveSettings(const wchar_t* folder)
+{
+    guarded([&] { save_settings(folder); });
+}
+
+void TipsTrackerPlugin::save_settings(const wchar_t* folder)
 {
     if (uplink_) {
         const auto c = uplink_->config();
@@ -131,6 +176,11 @@ void TipsTrackerPlugin::sample_position()
 
 void TipsTrackerPlugin::Update(const float delta_seconds)
 {
+    guarded([&] { update(delta_seconds); });
+}
+
+void TipsTrackerPlugin::update(const float delta_seconds)
+{
     if (!uplink_) return;
     const bool loaded = GW::Map::GetIsMapLoaded();
     const auto instance = to_instance(GW::Map::GetInstanceType());
@@ -158,7 +208,11 @@ void TipsTrackerPlugin::Draw(IDirect3DDevice9*)
 {
     if (!uplink_) return;
     ImGui::SetNextWindowSize(ImVec2(380.f, 0.f), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) draw_panel();
+    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
+        // Guarded apart from Begin and End, which must always pair up.
+        if (broken_) ImGui::TextWrapped("The tracker stopped after an internal error. Unload it and load it again in Settings > Plugins.");
+        else guarded([&] { draw_panel(); });
+    }
     ImGui::End();
 }
 

@@ -29,6 +29,11 @@ game's permissions. This DLL is not code-signed.
   folder, not the Toolbox program folder). Press **Refresh**.
 - **"Failed to load plugin" in Toolbox's log:** Windows Defender or another antivirus may have blocked the DLL (Toolbox
   says so when it can tell), or your Toolbox is not 8.34. Allow the file, or update/downgrade Toolbox.
+- **The plugin list shows "TIPS Tracker - NOT RUNNING: built for Toolbox ...":** your Toolbox is a different release
+  from the one this DLL was built for. Toolbox loads any plugin without checking, and a mismatched one can crash the
+  game, so the tracker switches itself off. Get the build for your Toolbox release.
+- **"The tracker stopped after an internal error":** it hit a bug and switched itself off instead of taking the game
+  down. Unload and load it again, and please report what you were doing.
 - **"TIPS rejected the token":** make a new token on the site and Save it again; a new token replaces the old one.
 - **Nothing on the TIPS map:** check the status line in the window. General tracking needs **Start tracking**; a run
   needs **Start run**. Your position only shows while sharing is on (always on in General tracking).
@@ -58,26 +63,48 @@ character you are playing only if you switch that on; it is not read otherwise. 
 
 ## Build and test
 
-Needs Visual Studio 2026 (v18) with the C++ desktop workload, git, and the pinned Toolbox source: a clone of
-`gwdevhub/GWToolboxpp` at the commit in `TOOLBOX_VERSION` (8.34), by default in `external/GWToolboxpp`
-(`-ToolboxDir` overrides it). The first run configures Toolbox's whole tree and fetches its vcpkg dependencies, which
-takes a while.
+Needs Visual Studio 2026 (v18) with the C++ desktop workload, and git. This is an ordinary CMake project: the first
+configure downloads the Toolbox source and the libraries it needs into `build\vs`.
 
 ```powershell
-git clone https://github.com/gwdevhub/GWToolboxpp external/GWToolboxpp
-git -C external/GWToolboxpp checkout (Get-Content TOOLBOX_VERSION)[1]
-.\build.ps1 -Target tips_tests -Run                 # the unit tests (no game needed)
+.\build.ps1 -Target tips_tests -Run                 # the tests (no game needed)
 .\build.ps1 -Target TipsTracker -Dist               # builds dist\TipsTracker.dll
 .\build.ps1 -Target TipsTracker -Dist -ApiBase https://example.net   # another host
 ```
 
-How it builds: the plugin must be built inside Toolbox's CMake tree (it shares Toolbox's headers and settings types).
-`build.ps1` makes a directory junction `<toolbox>/plugins/TipsTracker -> plugin` (and stops if one there points
-somewhere else) and passes `cmake/tips.cmake` to Toolbox's CMake, which adds our two targets at the end. No Toolbox
-file is edited.
+`build.ps1` only finds Visual Studio's CMake and calls it. From a Developer PowerShell, or an IDE that reads
+`CMakePresets.json`, plain CMake does the same:
 
-**The DLL shares C++ types with Toolbox, so it must be built from the source of the Toolbox release it will run on.**
-When Toolbox updates, update the clone and `TOOLBOX_VERSION`, rebuild, and re-test.
+```powershell
+cmake --preset default
+cmake --build --preset release       # the DLL is build\vs\bin\RelWithDebInfo\TipsTracker.dll
+ctest --preset release
+```
+
+To build from a Toolbox checkout you already have, pass `-ToolboxDir <path>` to `build.ps1`, or
+`-DFETCHCONTENT_SOURCE_DIR_TOOLBOX=<full path>` to CMake. CMake remembers its option until you pass it empty.
+
+### Getting a DLL without building
+
+GitHub builds the plugin and runs the tests on every push (`.github/workflows/build.yml`). Open the repository's
+**Actions** tab, pick the latest *Build* run, and download **TipsTracker** under Artifacts (kept 30 days; you need to be
+signed in to GitHub). Pushing a tag such as `alpha-4` also opens a draft release with the DLL, its SHA-256 and the licence
+files, for a maintainer to publish. A weekly check (`toolbox-watch.yml`) opens an issue when Toolbox has a newer release
+than the one in `TOOLBOX_VERSION`.
+
+### How it builds
+
+The plugin shares C++ types with Toolbox, so **it must be built from the source of the Toolbox release it will run on,
+with the same settings**. It does not need Toolbox itself built: `CMakeLists.txt` compiles the few Toolbox files a
+plugin is made of, takes Dear ImGui's setup straight from Toolbox, and links the GWCA library Toolbox ships.
+
+### Moving to a new Toolbox release
+
+1. Put the release name and its commit in `TOOLBOX_VERSION`.
+2. Configure. If Toolbox changed a file whose settings `CMakeLists.txt` repeats, configure stops and names it. Compare
+   that file between the two releases, copy over anything that affects plugins (including the glaze and icon header
+   versions), then paste the printed fingerprints into `cmake/toolbox_reviewed.txt`.
+3. Rebuild, run the tests, and load the DLL in game.
 
 Debug builds (and `-DTIPS_ALLOW_LOCALHOST`) may talk to `http://localhost` for a local TIPS server; release builds are
 HTTPS only. To check the transport against a local server (`npm run dev:lite` in the tips-run repo):
@@ -93,7 +120,8 @@ $env:TIPS_E2E_TOKEN = "tips_trk_dev-token-for-local-testing-only"
 - `core/tips/`: the game-free tracker (types, JSON, protocol `Engine`, threaded `Uplink`, `ZoneWatcher`). Unit-tested
   with a fake transport.
 - `plugin/`: `TipsTrackerPlugin` (Toolbox glue and panel) and `RestClientTransport` (Toolbox's own `HttpRequest`).
-- `tests/`: the tests.
+- `tests/`: the tests; `tests/cmake/` covers the Toolbox settings check.
+- `cmake/`: that check and the fingerprints it compares with.
 
 ## Licence
 
