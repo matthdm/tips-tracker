@@ -11,6 +11,7 @@
 
 #include <imgui.h>
 
+#include "CrashGuard.h"
 #include "RestClientTransport.h"
 #include "InertPlugin.h"
 #include "ToolboxVersion.h"
@@ -57,31 +58,33 @@ DLLAPI ToolboxPlugin* ToolboxPluginInstance()
 }
 
 template <typename Body>
-void TipsTrackerPlugin::guarded(Body&& body)
+void TipsTrackerPlugin::guarded(const char* where, Body&& body)
 {
     if (broken_) return;
-    try {
-        body();
-    }
-    catch (...) {
-        broken_ = true;
-        if (uplink_) uplink_->signal_stop(); // a tidy end of whatever was being tracked; returns at once
-    }
+    const auto fault = tips::run_guarded(body);
+    if (!fault) return;
+    broken_ = true;
+    if (!settings_folder_.empty()) tips::append_fault((settings_folder_ + L"\\TIPS Tracker errors.txt").c_str(), where, *fault);
+    if (uplink_) uplink_->signal_stop(); // a tidy end of whatever was being tracked; returns at once
 }
 
 // ---------- lifecycle ----------
 
 void TipsTrackerPlugin::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fns, const HMODULE toolbox_dll)
 {
-    ToolboxUIPlugin::Initialize(ctx, allocator_fns, toolbox_dll);
-    // Settings are loaded right after this, which fills in the token and options.
-    uplink_ = std::make_unique<tips::Uplink>(std::make_unique<tips::RestClientTransport>(TIPS_API_BASE, kDebugBuild), tips::Config{});
-    zone_.reset();
+    // ToolboxUIPlugin::Initialize is passed over on purpose. All it adds is a /tb chat command, which reads words that
+    // are not there when fewer than two follow it: "/tb" alone crashed the game while this plugin was loaded.
+    ToolboxPlugin::Initialize(ctx, allocator_fns, toolbox_dll);
+    guarded("Initialize", [&] {
+        // Settings are loaded right after this, which fills in the token and options.
+        uplink_ = std::make_unique<tips::Uplink>(std::make_unique<tips::RestClientTransport>(TIPS_API_BASE, kDebugBuild), tips::Config{});
+        zone_.reset();
+    });
 }
 
 void TipsTrackerPlugin::SignalTerminate()
 {
-    ToolboxUIPlugin::SignalTerminate();
+    ToolboxPlugin::SignalTerminate(); // not ToolboxUIPlugin's: it removes the chat command Initialize() left out
     // Must be finished when this returns: when the game closes, Toolbox asks CanTerminate() once, straight after
     // this, and then terminates its plugin module whatever we answer (it asserts that no plugin is still loaded,
     // which crashed Toolbox with "YOU ARE USING PLUGINS"). Sends one tidy end if tracking; bounded to ~3.5 s.
@@ -108,13 +111,13 @@ void TipsTrackerPlugin::Terminate()
 
 void TipsTrackerPlugin::LoadSettings(const wchar_t* folder)
 {
-    guarded([&] { load_settings(folder); });
+    guarded("LoadSettings", [&] { load_settings(folder); });
 }
 
 void TipsTrackerPlugin::load_settings(const wchar_t* folder)
 {
-    ToolboxUIPlugin::LoadSettings(folder);
     settings_folder_ = folder;
+    ToolboxUIPlugin::LoadSettings(folder);
     std::string token;
     bool share = false;
     bool share_name = false;
@@ -136,7 +139,7 @@ void TipsTrackerPlugin::load_settings(const wchar_t* folder)
 
 void TipsTrackerPlugin::SaveSettings(const wchar_t* folder)
 {
-    guarded([&] { save_settings(folder); });
+    guarded("SaveSettings", [&] { save_settings(folder); });
 }
 
 void TipsTrackerPlugin::save_settings(const wchar_t* folder)
@@ -176,7 +179,7 @@ void TipsTrackerPlugin::sample_position()
 
 void TipsTrackerPlugin::Update(const float delta_seconds)
 {
-    guarded([&] { update(delta_seconds); });
+    guarded("Update", [&] { update(delta_seconds); });
 }
 
 void TipsTrackerPlugin::update(const float delta_seconds)
@@ -211,7 +214,7 @@ void TipsTrackerPlugin::Draw(IDirect3DDevice9*)
     if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
         // Guarded apart from Begin and End, which must always pair up.
         if (broken_) ImGui::TextWrapped("The tracker stopped after an internal error. Unload it and load it again in Settings > Plugins.");
-        else guarded([&] { draw_panel(); });
+        else guarded("Draw", [&] { draw_panel(); });
     }
     ImGui::End();
 }

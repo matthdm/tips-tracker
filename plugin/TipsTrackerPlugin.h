@@ -38,10 +38,10 @@ private:
     void update(float delta_seconds);
     void load_settings(const wchar_t* folder);
     void save_settings(const wchar_t* folder);
-    /// Runs `body` unless something has already gone wrong; an exception from it switches the plugin off instead of
-    /// travelling into Toolbox and the game.
+    /// Runs `body` unless something has already gone wrong; an exception or a bad memory access in it
+    /// switches the plugin off, and is written to "TIPS Tracker errors.txt", instead of taking the game down.
     template <typename Body>
-    void guarded(Body&& body);
+    void guarded(const char* where, Body&& body);
 
     bool broken_ = false; // an internal error happened: nothing more is read from the game or sent
 

@@ -58,6 +58,8 @@ add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN ZMIJ_USE_SIMD=0)
 add_compile_options(/permissive- /constexpr:depth2048 /constexpr:steps10000000 /templateDepth:2048 /bigobj /MP
     $<$<NOT:$<CONFIG:Debug>>:/GL>)
 add_link_options($<$<NOT:$<CONFIG:Debug>>:/LTCG>)
+# /EHa, not CMake's /EHsc: the crash guard (plugin/CrashGuard.h) must let go of locks after a bad memory access too.
+string(REPLACE "/EHsc" "/EHa" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 # /RTC1 cannot be combined with the optimisation Toolbox's imgui.cmake turns on in Debug.
 string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 
@@ -118,10 +120,11 @@ target_link_options(TipsTracker PRIVATE
     $<$<CONFIG:RelWithDebInfo>:/OPT:NOICF>)
 
 # The tests: the game-free core and the transport (no GWCA, no ImGui).
-add_executable(tips_tests ${TIPS_CORE} ${TIPS_TESTS} plugin/RestClientTransport.cpp plugin/ToolboxVersion.cpp ${TOOLBOX_HTTP})
+add_executable(tips_tests ${TIPS_CORE} ${TIPS_TESTS} plugin/RestClientTransport.cpp plugin/ToolboxVersion.cpp plugin/CrashGuard.cpp ${TOOLBOX_HTTP})
 target_include_directories(tips_tests PRIVATE core tests plugin "${TB}/RestClient")
 target_link_libraries(tips_tests PRIVATE glaze::glaze winhttp version)
 target_compile_options(tips_tests PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(tips_tests PRIVATE "TIPS_PLUGIN_SOURCE=\"${CMAKE_CURRENT_SOURCE_DIR}/plugin/TipsTrackerPlugin.cpp\"")
 target_link_options(tips_tests PRIVATE $<$<NOT:$<CONFIG:Debug>>:/INCREMENTAL:NO>)
 
 enable_testing()

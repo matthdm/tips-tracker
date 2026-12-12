@@ -33,7 +33,8 @@ game's permissions. This DLL is not code-signed.
   from the one this DLL was built for. Toolbox loads any plugin without checking, and a mismatched one can crash the
   game, so the tracker switches itself off. Get the build for your Toolbox release.
 - **"The tracker stopped after an internal error":** it hit a bug and switched itself off instead of taking the game
-  down. Unload and load it again, and please report what you were doing.
+  down. Unload and load it again, and please report what you were doing, with `TIPS Tracker errors.txt` from your
+  `plugins` folder: it says where the error was.
 - **"TIPS rejected the token":** make a new token on the site and Save it again; a new token replaces the old one.
 - **Nothing on the TIPS map:** check the status line in the window. General tracking needs **Start tracking**; a run
   needs **Start run**. Your position only shows while sharing is on (always on in General tracking).
