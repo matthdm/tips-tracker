@@ -26,7 +26,7 @@ FetchContent_Declare(toolbox
 FetchContent_MakeAvailable(toolbox)
 set(TB "${toolbox_SOURCE_DIR}")
 
-# The Toolbox version this source is ("8.34"): the plugin refuses to run inside any other (plugin/ToolboxVersion.h).
+# The Toolbox version this source is ("8.35"): the plugin refuses to run inside any other (plugin/ToolboxVersion.h).
 file(STRINGS "${TB}/CMakeLists.txt" version_line REGEX "^set\\(GWTOOLBOXDLL_VERSION \"[^\"]+\"\\)")
 string(REGEX REPLACE "^set\\(GWTOOLBOXDLL_VERSION \"([^\"]+)\"\\).*$" "\\1" TIPS_TOOLBOX_VERSION "${version_line}")
 if(NOT TIPS_TOOLBOX_VERSION MATCHES "^[0-9]+\\.[0-9.]+$")
@@ -50,18 +50,19 @@ if(problems)
         "CMakeLists.txt. Then replace the fingerprints in cmake/toolbox_reviewed.txt with the lines printed above.")
 endif()
 
-# ---- What plugin and Toolbox must agree on (from Toolbox's top-level CMakeLists.txt) ---------------------------------
+# ---- Compiler settings -----------------------------------------------------------------------------------------------
+# Toolbox itself is built with clang. A plugin only meets it through the C interface in GWToolboxdll/PluginApi.h, so it
+# may use another compiler; this one needs MSVC for the crash guard (plugin/CrashGuard.h). The language standard and
+# the glaze definitions are Toolbox's, because its headers and a few of its source files are compiled here.
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN ZMIJ_USE_SIMD=0)
+add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN STRSAFE_NO_DEPRECATE ZMIJ_USE_SIMD=0 GLZ_DISABLE_ALWAYS_INLINE)
 add_compile_options(/permissive- /constexpr:depth2048 /constexpr:steps10000000 /templateDepth:2048 /bigobj /MP
     $<$<NOT:$<CONFIG:Debug>>:/GL>)
 add_link_options($<$<NOT:$<CONFIG:Debug>>:/LTCG>)
 # /EHa, not CMake's /EHsc: the crash guard (plugin/CrashGuard.h) must let go of locks after a bad memory access too.
 string(REPLACE "/EHsc" "/EHa" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-# /RTC1 cannot be combined with the optimisation Toolbox's imgui.cmake turns on in Debug.
-string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
@@ -79,18 +80,16 @@ FetchContent_Declare(icons
     GIT_TAG 685673dea6fb4012bd2104bf9b8d8da802eade50)
 FetchContent_MakeAvailable(glaze icons)
 
-add_library(gwca SHARED IMPORTED)
-set_target_properties(gwca PROPERTIES
-    IMPORTED_IMPLIB "${TB}/Dependencies/GWCA/lib/gwca.lib"
-    IMPORTED_LOCATION "${TB}/Dependencies/GWCA/bin/gwca.dll"
-    INTERFACE_INCLUDE_DIRECTORIES "${TB}/Dependencies/GWCA/include")
+# GWCA is headers only: the plugin looks its functions up in the gwca.dll Toolbox has loaded (plugins/Base/dllmain.cpp).
+include("${TB}/cmake/gwca.cmake")
 
 # ---- Our targets -----------------------------------------------------------------------------------------------------
 file(GLOB TIPS_CORE CONFIGURE_DEPENDS core/tips/*.cpp)
 file(GLOB TIPS_PLUGIN CONFIGURE_DEPENDS plugin/*.cpp plugin/*.h)
 file(GLOB TIPS_TESTS CONFIGURE_DEPENDS tests/*.cpp)
-# Toolbox's own HTTP client: two files over WinHTTP, compiled into our binaries (it cannot be called in Toolbox's DLL).
-set(TOOLBOX_HTTP "${TB}/RestClient/HttpClient.cpp")
+# Toolbox's own HTTP client over WinHTTP, compiled into our binaries (it cannot be called in Toolbox's DLL).
+set(TOOLBOX_HTTP "${TB}/RestClient/HttpClient.cpp" "${TB}/RestClient/SchannelTls.cpp")
+set(TOOLBOX_HTTP_LIBS winhttp secur32 ws2_32)
 
 # The plugin. Sources and options follow add_tb_plugin() in Toolbox's cmake/gwtoolboxdll_plugins.cmake.
 add_library(TipsTracker SHARED
@@ -98,6 +97,7 @@ add_library(TipsTracker SHARED
     ${TIPS_CORE}
     ${TOOLBOX_HTTP}
     "${TB}/plugins/Base/dllmain.cpp"
+    "${TB}/plugins/Base/PluginApi.cpp"
     "${TB}/plugins/Base/ToolboxPlugin.cpp"
     "${TB}/plugins/Base/ToolboxUIPlugin.cpp"
     "${TB}/plugins/Base/PluginUtils.cpp"
@@ -110,7 +110,7 @@ target_include_directories(TipsTracker PRIVATE
     "${TB}/GWToolboxdll" # headers only: nothing from Toolbox's DLL is linked
     "${TB}/RestClient"
     "${icons_SOURCE_DIR}")
-target_link_libraries(TipsTracker PRIVATE imgui gwca glaze::glaze winhttp version)
+target_link_libraries(TipsTracker PRIVATE imgui gwca glaze::glaze ${TOOLBOX_HTTP_LIBS} version)
 target_compile_definitions(TipsTracker PRIVATE BUILD_DLL "TIPS_API_BASE=\"${TIPS_API_BASE}\"" "TIPS_TOOLBOX_VERSION=\"${TIPS_TOOLBOX_VERSION}\"")
 target_compile_options(TipsTracker PRIVATE /W4 /WX /wd4201 /wd4505 /Gy $<$<CONFIG:Debug>:/ZI /Od>)
 target_link_options(TipsTracker PRIVATE
@@ -122,7 +122,7 @@ target_link_options(TipsTracker PRIVATE
 # The tests: the game-free core and the transport (no GWCA, no ImGui).
 add_executable(tips_tests ${TIPS_CORE} ${TIPS_TESTS} plugin/RestClientTransport.cpp plugin/ToolboxVersion.cpp plugin/CrashGuard.cpp ${TOOLBOX_HTTP})
 target_include_directories(tips_tests PRIVATE core tests plugin "${TB}/RestClient")
-target_link_libraries(tips_tests PRIVATE glaze::glaze winhttp version)
+target_link_libraries(tips_tests PRIVATE glaze::glaze ${TOOLBOX_HTTP_LIBS} version)
 target_compile_options(tips_tests PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(tips_tests PRIVATE "TIPS_PLUGIN_SOURCE=\"${CMAKE_CURRENT_SOURCE_DIR}/plugin/TipsTrackerPlugin.cpp\"")
 target_link_options(tips_tests PRIVATE $<$<NOT:$<CONFIG:Debug>>:/INCREMENTAL:NO>)

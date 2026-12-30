@@ -24,7 +24,7 @@ $buildDir = Join-Path $root 'build\vs' # binaryDir in CMakePresets.json
 $vs = @('Community', 'Professional', 'Enterprise') |
     ForEach-Object { "C:\Program Files\Microsoft Visual Studio\18\$_" } |
     Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $vs) { throw 'Visual Studio 18 (2026) with the C++ desktop workload is required (Toolbox 8.34 builds with it).' }
+if (-not $vs) { throw 'Visual Studio 18 (2026) with the C++ desktop workload is required (the plugin builds with it).' }
 $cmakeBin = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
 $cmake = Join-Path $cmakeBin 'cmake.exe'
 

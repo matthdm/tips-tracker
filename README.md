@@ -6,7 +6,7 @@ interface and GWCA; there is no launcher and nothing is injected.
 
 ## Install
 
-Requires **GWToolbox++ 8.34** (see "Build and test" below for why the version matters).
+Requires **GWToolbox++ 8.35** (see "Build and test" below for why the version matters).
 
 1. Download `TipsTracker.dll` from the link on the [tracker guide](https://tips-run.com/tracker.html).
 2. Copy it into the `plugins` folder inside your Toolbox data folder. By default that is
@@ -28,10 +28,11 @@ game's permissions. This DLL is not code-signed.
 - **Not listed under Plugins:** the DLL is in the wrong folder (it must be next to your `GWToolbox.ini`'s `plugins`
   folder, not the Toolbox program folder). Press **Refresh**.
 - **"Failed to load plugin" in Toolbox's log:** Windows Defender or another antivirus may have blocked the DLL (Toolbox
-  says so when it can tell), or your Toolbox is not 8.34. Allow the file, or update/downgrade Toolbox.
+  says so when it can tell), or your Toolbox is not 8.35. Allow the file, or update Toolbox.
+- **"It was not built with this version's plugin SDK":** the DLL is a build for Toolbox 8.34 or older. Get the current one.
 - **The plugin list shows "TIPS Tracker - NOT RUNNING: built for Toolbox ...":** your Toolbox is a different release
-  from the one this DLL was built for. Toolbox loads any plugin without checking, and a mismatched one can crash the
-  game, so the tracker switches itself off. Get the build for your Toolbox release.
+  from the one this DLL was built for. A mismatched plugin can crash the game, so the tracker switches
+  itself off. Get the build for your Toolbox release.
 - **"The tracker stopped after an internal error":** it hit a bug and switched itself off instead of taking the game
   down. Unload and load it again, and please report what you were doing, with `TIPS Tracker errors.txt` from your
   `plugins` folder: it says where the error was.
@@ -95,9 +96,11 @@ than the one in `TOOLBOX_VERSION`.
 
 ### How it builds
 
-The plugin shares C++ types with Toolbox, so **it must be built from the source of the Toolbox release it will run on,
-with the same settings**. It does not need Toolbox itself built: `CMakeLists.txt` compiles the few Toolbox files a
-plugin is made of, takes Dear ImGui's setup straight from Toolbox, and links the GWCA library Toolbox ships.
+Since 8.35, Toolbox and its plugins meet only through a C interface (`GWToolboxdll/PluginApi.h`), and the plugin looks
+up GWCA's functions in the `gwca.dll` Toolbox has loaded. So the compilers may differ: Toolbox uses clang, this plugin
+MSVC. Dear ImGui's internals are still shared, so **build it from the source of the Toolbox release it will run on**; the
+plugin refuses to run on another. It does not need Toolbox itself built: `CMakeLists.txt` compiles the few Toolbox files a
+plugin is made of, and takes Dear ImGui's and GWCA's setup straight from Toolbox.
 
 ### Moving to a new Toolbox release
 

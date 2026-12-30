@@ -41,8 +41,8 @@ constexpr ImVec4 kAmber{1.f, 0.75f, 0.2f, 1.f};
 
 DLLAPI ToolboxPlugin* ToolboxPluginInstance()
 {
-    // Toolbox loads any plugin DLL without checking what it was built for. On another Toolbox release this one
-    // would share the wrong C++ types with it, so Toolbox gets a plugin that does nothing and says why in its name.
+    // Toolbox checks a plugin's interface version, but not whether both have the same Dear ImGui inside, which they
+    // share. So on another Toolbox release it gets a plugin that does nothing and says why in its name.
     try {
         const auto running = tips::running_toolbox_version();
         if (tips::toolbox_compat(TIPS_TOOLBOX_VERSION, running) == tips::Compat::Mismatch) {

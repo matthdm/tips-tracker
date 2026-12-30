@@ -1,7 +1,7 @@
 # Fingerprints of the Toolbox build files that CMakeLists.txt was last reviewed against (see toolbox_check.cmake).
 # After reviewing a Toolbox change, replace these with the lines the configure error prints.
-22ce4a971cbefe44067ca76f6ca8483a75460b09512795a09ec9993b36fa684a  CMakeLists.txt
-8e64ae8afda03e2a4cca9203497b4512110ba29b41c6543bc54e1e9afe9175db  cmake/gwtoolboxdll_plugins.cmake
-b40f7f557151689a14305be551f258a7076033b92c12c739a9277e6d8ad433e3  cmake/gwca.cmake
-1b2d991582290f955944c5e6f9a6a4e3742d13ee4c6d54fd6066bcb97c5a0412  cmake/imgui_fonts.cmake
+13cc1cf9f95015261a9b4f9ec45bf6b06b312c0dd50b0491818b8978a29d00b8  CMakeLists.txt
+536521c82f4c41a6093e1927d9d417135a2d60ba909f648184dfe6eaa931a9a7  cmake/gwtoolboxdll_plugins.cmake
+413953e8113365fdb7bef32fe29425b427bcee389a64a73818bf18e1ef7e6fa4  cmake/gwca.cmake
+53f2cc1ae2f6ab91215137d22775dc2bbc3e99fd5f848daa1a9dba4feb592f4f  cmake/imgui_fonts.cmake
 dea332efa9c16889944ad1d1c0abafe74e92d06721be20388253868ca94e5c4e  vcpkg-configuration.json

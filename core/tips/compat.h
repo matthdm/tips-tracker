@@ -4,8 +4,8 @@
 
 namespace tips {
 
-/// Whether the Toolbox that loaded this plugin is the release the plugin was built for. Toolbox itself loads any
-/// plugin DLL without checking, and one built for another release shares the wrong C++ types with it: a likely crash.
+/// Whether the Toolbox that loaded this plugin is the release the plugin was built for. Toolbox checks
+/// only its plugin interface; Dear ImGui's internals are shared as well, and nobody checks those: a likely crash.
 enum class Compat {
     Match,
     Unknown,  // the running version could not be read: the plugin runs as before
