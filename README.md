@@ -6,7 +6,7 @@ interface and GWCA; there is no launcher and nothing is injected.
 
 ## Install
 
-Requires **GWToolbox++ 8.35** (see "Build and test" below for why the version matters).
+Requires **GWToolbox++ 8.36** (see "Build and test" below for why the version matters).
 
 1. Download `TipsTracker.dll` from the link on the [tracker guide](https://tips-run.com/tracker.html).
 2. Copy it into the `plugins` folder inside your Toolbox data folder. By default that is
@@ -28,7 +28,7 @@ game's permissions. This DLL is not code-signed.
 - **Not listed under Plugins:** the DLL is in the wrong folder (it must be next to your `GWToolbox.ini`'s `plugins`
   folder, not the Toolbox program folder). Press **Refresh**.
 - **"Failed to load plugin" in Toolbox's log:** Windows Defender or another antivirus may have blocked the DLL (Toolbox
-  says so when it can tell), or your Toolbox is not 8.35. Allow the file, or update Toolbox.
+  says so when it can tell), or your Toolbox is not 8.36. Allow the file, or update Toolbox.
 - **"It was not built with this version's plugin SDK":** the DLL is a build for Toolbox 8.34 or older. Get the current one.
 - **The plugin list shows "TIPS Tracker - NOT RUNNING: built for Toolbox ...":** your Toolbox is a different release
   from the one this DLL was built for. A mismatched plugin can crash the game, so the tracker switches

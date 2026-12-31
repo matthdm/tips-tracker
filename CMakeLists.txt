@@ -26,7 +26,7 @@ FetchContent_Declare(toolbox
 FetchContent_MakeAvailable(toolbox)
 set(TB "${toolbox_SOURCE_DIR}")
 
-# The Toolbox version this source is ("8.35"): the plugin refuses to run inside any other (plugin/ToolboxVersion.h).
+# The Toolbox version this source is ("8.36"): the plugin refuses to run inside any other (plugin/ToolboxVersion.h).
 file(STRINGS "${TB}/CMakeLists.txt" version_line REGEX "^set\\(GWTOOLBOXDLL_VERSION \"[^\"]+\"\\)")
 string(REGEX REPLACE "^set\\(GWTOOLBOXDLL_VERSION \"([^\"]+)\"\\).*$" "\\1" TIPS_TOOLBOX_VERSION "${version_line}")
 if(NOT TIPS_TOOLBOX_VERSION MATCHES "^[0-9]+\\.[0-9.]+$")
